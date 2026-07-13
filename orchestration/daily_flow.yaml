@@ -1,0 +1,57 @@
+id: stock_daily_pipeline
+namespace: stock
+
+description: |
+  Daily ELT pipeline for Vietnam Stock Market.
+  Schedule: every day at 8:00 AM ICT (01:00 UTC).
+
+  Steps:
+    1. Extract companies from vnstock (HOSE + HNX)
+    2. Extract OHLC prices for configured tickers
+    3. Extract news from VnEconomy RSS
+    4. Load all data into PostgreSQL (raw layer)
+    5. Run dbt to transform raw → warehouse
+
+tasks:
+  - id: log_start
+    type: io.kestra.plugin.core.log.Log
+    message: "Starting Vietnam Stock Pipeline — {{ execution.startDate }}"
+
+  - id: extract_and_load
+    type: io.kestra.plugin.scripts.python.Commands
+    namespaceFiles:
+      enabled: true
+    commands:
+      - pip install -r requirements.txt -q
+      - python main.py
+    env:
+      POSTGRES_HOST: "{{ secret('POSTGRES_HOST') }}"
+      POSTGRES_PORT: "{{ secret('POSTGRES_PORT') }}"
+      POSTGRES_DB: "{{ secret('POSTGRES_DB') }}"
+      POSTGRES_USER: "{{ secret('POSTGRES_USER') }}"
+      POSTGRES_PASSWORD: "{{ secret('POSTGRES_PASSWORD') }}"
+
+  - id: dbt_run
+    type: io.kestra.plugin.scripts.shell.Commands
+    commands:
+      - cd stock_transform && dbt run --profiles-dir .
+
+  - id: dbt_test
+    type: io.kestra.plugin.scripts.shell.Commands
+    commands:
+      - cd stock_transform && dbt test --profiles-dir .
+
+  - id: log_end
+    type: io.kestra.plugin.core.log.Log
+    message: "Pipeline completed successfully — {{ execution.startDate }}"
+
+errors:
+  - id: log_failure
+    type: io.kestra.plugin.core.log.Log
+    message: "Pipeline FAILED at {{ execution.startDate }} — check logs above"
+
+triggers:
+  - id: daily_schedule
+    type: io.kestra.plugin.core.trigger.Schedule
+    cron: "0 1 * * *"
+    description: "Run every day at 8:00 AM ICT (UTC+7 = 01:00 UTC)"
