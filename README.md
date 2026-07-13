@@ -1,4 +1,4 @@
-# 🇻🇳 Vietnam Stock Data Pipeline
+# Vietnam Stock Data Pipeline
 
 An end-to-end **ELT pipeline** for the Vietnamese stock market (HOSE & HNX), built as a hands-on data engineering portfolio project.
 
